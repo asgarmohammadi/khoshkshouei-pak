@@ -17,13 +17,30 @@
 <p class="muted">ارسال خودکار انجام نمی‌شود؛ برنامه پیامک گوشی باز می‌شود و باید ارسال را تأیید کنید. ارسال گروهی ممکن است برای هر گیرنده جداگانه هزینه داشته باشد یا بسته به تنظیمات گوشی به‌صورت پیام گروهی ارسال شود. فقط برای مشتریانی پیام بفرستید که با دریافت پیام موافق‌اند.</p>
 </div></section>
 <section id="reports" class="panel"><div class="card"><h2>گزارش مالی</h2><div class="row"><div><div class="muted">تعداد سفارش‌ها</div><div class="stat" id="count">۰</div></div><div><div class="muted">مجموع مبلغ سفارش‌ها</div><div class="stat" id="income">۰</div><div class="muted">تومان</div></div></div><hr><h3>کل وجه دریافت‌شده</h3><div class="stat" id="collected">۰ تومان</div><h3>دریافتی امروز</h3><div class="stat" id="today">۰ تومان</div><h3>دریافتی این ماه</h3><div class="stat" id="month">۰ تومان</div><h3>مبلغ دریافت‌نشده</h3><div class="stat" id="pending">۰ تومان</div><p class="muted">گزارش روزانه و ماهانه بر اساس تاریخ واقعی ثبت دریافت وجه محاسبه می‌شود، نه تاریخ ثبت سفارش.</p></div></section>
-<section id="backup" class="panel"><div class="card"><h2>پشتیبان‌گیری و بازیابی</h2><p class="muted">برای نگهداری سفارش‌ها، هر چند وقت یک‌بار فایل پشتیبان بگیرید.</p><button class="primary" id="export">ذخیره پشتیبان در پوشه دلخواه</button><p class="muted">نام فایل به‌صورت خودکار با تاریخ روز ساخته می‌شود.</p><label>بازیابی از فایل پشتیبان</label><input type="file" id="importFile" accept="application/json"><p class="muted">هشدار: بازیابی، سفارش‌های فعلی را با اطلاعات فایل جایگزین می‌کند.</p></div></section>
+<section id="backup" class="panel"><div class="card"><h2>پشتیبان‌گیری و بازیابی</h2><p class="muted">برای نگهداری سفارش‌ها، هر چند وقت یک‌بار فایل پشتیبان بگیرید.</p><button class="primary" id="export">ذخیره پشتیبان در پوشه دلخواه</button><p class="muted">نام فایل به‌صورت خودکار با تاریخ روز ساخته می‌شود.</p><hr><h3>نسخه‌های پشتیبان خودکار</h3><p class="muted" id="autoBackupStatus">هنوز نسخه پشتیبان خودکاری ثبت نشده است.</p><button class="secondary" id="restoreAuto" type="button" disabled>بازگردانی آخرین نسخه خودکار</button><p class="muted">برنامه هنگام ذخیره تغییرات، تا ۳ نسخه قبلی را در همین مرورگر نگه می‌دارد. برای محافظت در برابر خرابی یا تعویض گوشی، فایل پشتیبان دستی را هم جداگانه نگه دارید.</p><label>بازیابی از فایل پشتیبان</label><input type="file" id="importFile" accept="application/json"><p class="muted">هشدار: بازیابی، سفارش‌های فعلی را با اطلاعات فایل جایگزین می‌کند.</p></div></section>
 </main>
 <script>
 const $=id=>document.getElementById(id),fmt=n=>Number(n||0).toLocaleString('fa-IR'),todayKey=()=>{let d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')},monthKey=()=>todayKey().slice(0,7);
 let orders=JSON.parse(localStorage.getItem('pak_orders')||'[]'),nextSlip=Number(localStorage.getItem('pak_next')||1);
-function persist(){localStorage.setItem('pak_orders',JSON.stringify(orders));localStorage.setItem('pak_next',String(nextSlip))}
-function tab(n){document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id===n));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===n));if(n==='history')renderOrders();if(n==='reports')renderReports();if(n==='campaign')renderRecipients()}
+function readAutoBackups(){try{return JSON.parse(localStorage.getItem('pak_auto_backups')||'[]')}catch{return []}}
+function renderBackupStatus(){let backups=readAutoBackups(),el=$('autoBackupStatus'),btn=$('restoreAuto');if(!el||!btn)return;el.textContent=backups.length?`تعداد نسخه‌های خودکار موجود: ${fmt(backups.length)} — آخرین نسخه: ${new Date(backups[0].savedAt).toLocaleString('fa-IR')}`:'هنوز نسخه پشتیبان خودکاری ثبت نشده است.';btn.disabled=!backups.length}
+function persist(){
+  // Keep the previously saved state before writing the new one.
+  try{
+    const oldOrders=localStorage.getItem('pak_orders');
+    if(oldOrders){
+      let backups=readAutoBackups();
+      backups.unshift({savedAt:new Date().toISOString(),orders:JSON.parse(oldOrders),nextSlip:Number(localStorage.getItem('pak_next')||1)});
+      backups=backups.slice(0,3);
+      try{localStorage.setItem('pak_auto_backups',JSON.stringify(backups))}
+      catch{backups=backups.slice(0,1);try{localStorage.setItem('pak_auto_backups',JSON.stringify(backups))}catch{}}
+    }
+  }catch{}
+  localStorage.setItem('pak_orders',JSON.stringify(orders));
+  localStorage.setItem('pak_next',String(nextSlip));
+  renderBackupStatus();
+}
+function tab(n){document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id===n));document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.tab===n));if(n==='history')renderOrders();if(n==='reports')renderReports();if(n==='campaign')renderRecipients();if(n==='backup')renderBackupStatus()}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.tab));
 function calc(){let s=0;document.querySelectorAll('.item').forEach(e=>s+=(+e.querySelector('.qty').value||0)*(+e.querySelector('.price').value||0));$('total').textContent=fmt(s);return s}
 function addItem(){let e=document.createElement('div');e.className='item';e.innerHTML='<div class="itemgrid"><div class="name"><label>نوع لباس / خدمت</label><input class="iname" placeholder="مثلاً شلوار"></div><div><label>تعداد</label><input class="qty" type="number" min="1" value="1" inputmode="numeric"></div><div><label>قیمت واحد (تومان)</label><input class="price" type="number" min="0" placeholder="قیمت" inputmode="numeric"></div><button class="danger remove" type="button">حذف</button></div>';$('items').appendChild(e);e.querySelectorAll('input').forEach(i=>i.oninput=calc);e.querySelector('.remove').onclick=()=>{e.remove();calc()};calc()}
@@ -47,6 +64,7 @@ $('selectAll').onclick=()=>{document.querySelectorAll('.recipient').forEach(x=>x
 $('selectNone').onclick=()=>{document.querySelectorAll('.recipient').forEach(x=>x.checked=false);updateSelected()};
 $('sendCampaign').onclick=()=>{let nums=[...document.querySelectorAll('.recipient:checked')].map(x=>x.value),msg=$('campaignText').value.trim();if(!nums.length)return alert('حداقل یک مشتری انتخاب کنید.');if(!msg)return alert('متن پیام را بنویسید.');if(nums.length>20&&!confirm('تعداد گیرندگان زیاد است ('+nums.length+' نفر). هزینه پیامک ممکن است برای هر نفر جداگانه محاسبه شود. ادامه می‌دهید؟'))return;location.href='sms:'+nums.map(encodeURIComponent).join(';')+'?body='+encodeURIComponent(msg)};
 function renderReports(){let paid=orders.filter(o=>o.paidAt),sum=a=>a.reduce((s,o)=>s+(Number(o.total)||0),0);$('count').textContent=fmt(orders.length);$('income').textContent=fmt(sum(orders));$('collected').textContent=fmt(sum(paid))+' تومان';$('today').textContent=fmt(sum(paid.filter(o=>o.paidAt.slice(0,10)===todayKey())))+' تومان';$('month').textContent=fmt(sum(paid.filter(o=>o.paidAt.slice(0,7)===monthKey())))+' تومان';$('pending').textContent=fmt(sum(orders.filter(o=>!o.paidAt)))+' تومان'}
+$('restoreAuto').onclick=()=>{let backups=readAutoBackups();if(!backups.length)return;let b=backups[0],when=new Date(b.savedAt).toLocaleString('fa-IR');if(!confirm(`آخرین نسخه خودکار مربوط به ${when} و شامل ${b.orders.length} سفارش است. اطلاعات فعلی با آن جایگزین می‌شود. قبل از جایگزینی، اطلاعات فعلی نیز در نسخه‌های خودکار نگهداری می‌شود. ادامه می‌دهید؟`))return;orders=b.orders;nextSlip=Number(b.nextSlip)||1;persist();renderOrders();renderReports();alert('نسخه خودکار بازیابی شد.')};
 $('export').onclick=async()=>{
   const data=new Blob([JSON.stringify({version:2,orders,nextSlip},null,2)],{type:'application/json'});
   const parts=new Intl.DateTimeFormat('en-u-ca-persian',{year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
@@ -63,5 +81,6 @@ $('export').onclick=async()=>{
     }
   }catch(err){if(err?.name!=='AbortError')alert('ذخیره فایل انجام نشد. دوباره تلاش کنید.');}
 };
+renderBackupStatus();
 $('importFile').onchange=async e=>{let f=e.target.files[0];if(!f)return;try{let d=JSON.parse(await f.text());if(!Array.isArray(d.orders))throw 0;if(confirm('اطلاعات فعلی جایگزین شود؟')){orders=d.orders;nextSlip=+d.nextSlip||1;persist();alert('بازیابی انجام شد.');renderOrders();renderReports()}}catch{alert('فایل پشتیبان معتبر نیست.')}e.target.value=''};
 </script></body></html>
